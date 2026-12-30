@@ -213,6 +213,8 @@ body{isolation:isolate}
   <div class="slots-grid" id="slots-grid" aria-live="polite"></div>
   <form id="booking-form" class="booking-form">
    <label for="booking-name">Tavo vardas</label><input id="booking-name" name="name" type="text" maxlength="60" placeholder="Vardas" required>
+  <label for="booking-phone">Telefono numeris</label>
+<input id="booking-phone" name="phone" type="tel" maxlength="30" placeholder="+370..." required>
    <button class="primary booking-submit" type="submit" disabled id="booking-submit">Pasirink laiką</button>
   </form>
   <p class="booking-status" id="booking-status" role="status">Pastaba: tai bandomoji registracijos versija. Rezervacijos dar nėra siunčiamos į serverį, o SMS pranešimai dar neprijungti.</p>
@@ -290,6 +292,7 @@ const slotsGrid=document.getElementById('slots-grid');
 const slotsCaption=document.getElementById('slots-caption');
 const bookingForm=document.getElementById('booking-form');
 const bookingName=document.getElementById('booking-name');
+const bookingPhone=document.getElementById('booking-phone');
 const bookingSubmit=document.getElementById('booking-submit');
 const bookingStatus=document.getElementById('booking-status');
 let chosenSlot='';
@@ -316,12 +319,63 @@ function renderSlots(){
  }
 }
 bookingDate.addEventListener('change',renderSlots);renderSlots();
-bookingForm.addEventListener('submit',e=>{
- e.preventDefault();if(!chosenSlot||!bookingName.value.trim())return;
- const all=getBookings();all[bookingDate.value]=[...(all[bookingDate.value]||[]),chosenSlot];
- try{localStorage.setItem('cjcuts_demo_bookings',JSON.stringify(all));}catch{}
- bookingStatus.textContent=`Bandomoji užklausa: ${bookingName.value.trim()} · ${bookingDate.value} · ${chosenSlot}. Ji išsaugota tik šiame įrenginyje. CJ CUTS savininkas jos dar negauna — serveris ir SMS siuntimas neprijungti.`;
- bookingName.value='';renderSlots();
+bookingForm.addEventListener('submit', async e => {
+  e.preventDefault();
+
+  if (!chosenSlot || !bookingName.value.trim() || !bookingPhone.value.trim()) {
+    return;
+  }
+
+  bookingSubmit.disabled = true;
+  bookingStatus.textContent = 'Siunčiama rezervacija...';
+
+  try {
+    const response = await fetch(
+      'https://xllvqwbjczxvmfejsyzr.supabase.co/functions/v1/cj-booking-notify',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': 'sb_publishable_dVHt79Pmdko78tYnRfCqEg_mfWX_FAt',
+          'Authorization': 'Bearer sb_publishable_dVHt79Pmdko78tYnRfCqEg_mfWX_FAt'
+        },
+        body: JSON.stringify({
+          name: bookingName.value.trim(),
+          phone: bookingPhone.value.trim(),
+          booking_date: bookingDate.value,
+          booking_time: chosenSlot
+        })
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      throw new Error(result.error || 'Rezervacijos išsiųsti nepavyko');
+    }
+
+    const all = getBookings();
+    all[bookingDate.value] = [
+      ...(all[bookingDate.value] || []),
+      chosenSlot
+    ];
+
+    localStorage.setItem('cjcuts_demo_bookings', JSON.stringify(all));
+
+    bookingStatus.textContent =
+      'Rezervacija sėkmingai išsiųsta! Ačiū!';
+
+    bookingName.value = '';
+    bookingPhone.value = '';
+    renderSlots();
+
+  } catch (error) {
+    bookingStatus.textContent =
+      'Klaida: rezervacija neišsiųsta. Bandykite dar kartą.';
+    console.error(error);
+  } finally {
+    bookingSubmit.disabled = false;
+  }
 });
 
 const progress = document.getElementById('progress');
